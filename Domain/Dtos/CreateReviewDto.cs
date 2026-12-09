@@ -1,12 +1,16 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Text;
+using System.ComponentModel.DataAnnotations;
 
 namespace Domain.Dtos
 {
     public class CreateReviewDto
     {
+        [Range(1, int.MaxValue)]
         public int PlaceId { get; set; }
-        public int Rating { get; set; }         public string? Comment { get; set; }
+
+        [Range(1, 5)]
+        public int Rating { get; set; }
+
+        [StringLength(1000)]
+        public string? Comment { get; set; }
     }
 }
