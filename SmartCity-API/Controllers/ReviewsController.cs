@@ -19,11 +19,13 @@ namespace SmartCity_API.Controllers
     public class ReviewsController : ControllerBase
     {
         private readonly IReviewRepository _reviewRepository;
+        private readonly IPlaceRepository _placeRepository;
         private readonly IMapper _mapper;
 
-        public ReviewsController(IReviewRepository reviewRepository, IMapper mapper)
+        public ReviewsController(IReviewRepository reviewRepository, IPlaceRepository placeRepository, IMapper mapper)
         {
             _reviewRepository = reviewRepository;
+            _placeRepository = placeRepository;
             _mapper = mapper;
         }
 
@@ -55,6 +57,9 @@ namespace SmartCity_API.Controllers
         {
             if (createDto.Rating < 1 || createDto.Rating > 5)
                 return BadRequest("Rating must be between 1 and 5.");
+
+            if (await _placeRepository.GetPlaceById(createDto.PlaceId) is null)
+                return BadRequest("The specified place does not exist.");
 
             var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
             if (userId == null)
