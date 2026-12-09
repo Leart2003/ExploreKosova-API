@@ -18,6 +18,7 @@ namespace SmartCity_API.Controllers
     {
         private readonly IPlaceRepository _placeRepository;
         private readonly IReviewRepository _reviewRepository;
+        private readonly ICategoryRepository _categoryRepository;
 
         private readonly IMapper _mapper;
         /// <summary>
@@ -32,11 +33,12 @@ namespace SmartCity_API.Controllers
         /// <param name="mapper">
         /// AutoMapper instance used to map entities to DTOs.
         /// </param>
-        public PlacesController(IPlaceRepository placeRepository, IReviewRepository reviewRepository, IMapper mapper)
+        public PlacesController(IPlaceRepository placeRepository, IReviewRepository reviewRepository, ICategoryRepository categoryRepository, IMapper mapper)
         {
             _placeRepository = placeRepository;
 
             _reviewRepository = reviewRepository;
+            _categoryRepository = categoryRepository;
 
             _mapper = mapper;
 
@@ -69,6 +71,32 @@ namespace SmartCity_API.Controllers
 
         }
 
+        [HttpPost]
+        [Authorize(Roles = "Admin")]
+        public async Task<ActionResult<PlaceDto>> Create([FromBody] CreatePlaceDto createDto)
+        {
+            if (createDto.Latitude is < -90 or > 90 || !double.IsFinite(createDto.Latitude))
+            {
+                return BadRequest("Latitude must be between -90 and 90.");
+            }
+
+            if (createDto.Longitude is < -180 or > 180 || !double.IsFinite(createDto.Longitude))
+            {
+                return BadRequest("Longitude must be between -180 and 180.");
+            }
+
+            if (await _categoryRepository.GetByIdAsync(createDto.CategoryId) is null)
+            {
+                return BadRequest("The specified category does not exist.");
+            }
+
+            var place = _mapper.Map<Domain.Entities.Place>(createDto);
+            var created = await _placeRepository.AddAsync(place);
+            var dto = _mapper.Map<PlaceDto>(created);
+
+            return CreatedAtAction(nameof(GetById), new { id = created.Id }, dto);
+        }
+
         [HttpGet("nearby")]
         public async Task<ActionResult<IEnumerable<PlaceDto>>> GetNearby(
             [FromQuery] double latitude,
@@ -76,9 +104,24 @@ namespace SmartCity_API.Controllers
             [FromQuery] double radiusKm = 50,
             [FromQuery] int? categoryId = null)
         {
-            if (radiusKm <= 0)
+            if (!double.IsFinite(latitude) || latitude is < -90 or > 90)
             {
-                return BadRequest("radiusKm must be greater than 0.");
+                return BadRequest("latitude must be between -90 and 90.");
+            }
+
+            if (!double.IsFinite(longitude) || longitude is < -180 or > 180)
+            {
+                return BadRequest("longitude must be between -180 and 180.");
+            }
+
+            if (!double.IsFinite(radiusKm) || radiusKm <= 0)
+            {
+                return BadRequest("radiusKm must be a finite number greater than 0.");
+            }
+
+            if (categoryId is <= 0)
+            {
+                return BadRequest("categoryId must be greater than 0.");
             }
 
             var places = await _placeRepository.GetNearbyAsync(latitude, longitude, radiusKm, categoryId);
@@ -88,7 +131,7 @@ namespace SmartCity_API.Controllers
             {
                 var dto = _mapper.Map<PlaceDto>(place);
                 dto.AverageRating = Math.Round(await _reviewRepository.GetAverageRatingAsync(place.Id), 1);
-                dto.DistanceKm = Math.Round(CalculateDistanceForDisplay(latitude, longitude, place.Latitude, place.Longitude), 1);
+                dto.DistanceKm = Math.Round(Domain.GeoDistance.CalculateKm(latitude, longitude, place.Latitude, place.Longitude), 1);
                 dtos.Add(dto);
             }
 
@@ -196,15 +239,6 @@ namespace SmartCity_API.Controllers
             await _placeRepository.DeleteAsync(id);
             return NoContent();
         }
-
-        private static double CalculateDistanceForDisplay(double lat1, double lon1, double lat2, double lon2)
-        {
-            double latDiffKm = (lat2 - lat1) * 111.0;
-            double lonDiffKm = (lon2 - lon1) * 111.0 * Math.Cos(lat1 * Math.PI / 180);
-            return Math.Sqrt(latDiffKm * latDiffKm + lonDiffKm * lonDiffKm);
-        }
-
-
 
     }
 }
