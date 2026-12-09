@@ -36,14 +36,10 @@ namespace Infrastructure.Repository
 
         public async Task<double> GetAverageRatingAsync(int placeId)
         {
-            var reviews = await _context.Reviews
-                 .Where(r => r.PlaceId == placeId)
-                 .ToListAsync();
-            if (!reviews.Any())
-            {
-                return 0;
-            }
-            return reviews.Average(r => r.Rating);
+            return await _context.Reviews
+                .Where(r => r.PlaceId == placeId)
+                .Select(r => (double?)r.Rating)
+                .AverageAsync() ?? 0;
         }
 
         public async Task<Review?> GetByIdAsync(int id)
